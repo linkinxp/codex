@@ -5288,6 +5288,19 @@ impl CodexMessageProcessor {
             self.outgoing.send_error(request_id, error).await;
             return;
         };
+        if !server.enabled {
+            let message = match server.disabled_reason.as_ref() {
+                Some(reason) => format!("MCP server '{name}' is disabled: {reason}"),
+                None => format!("MCP server '{name}' is disabled."),
+            };
+            let error = JSONRPCErrorError {
+                code: INVALID_REQUEST_ERROR_CODE,
+                message,
+                data: None,
+            };
+            self.outgoing.send_error(request_id, error).await;
+            return;
+        }
 
         let (url, http_headers, env_http_headers) = match &server.transport {
             McpServerTransportConfig::StreamableHttp {

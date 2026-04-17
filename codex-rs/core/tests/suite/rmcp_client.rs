@@ -144,6 +144,7 @@ fn insert_mcp_server(
         server_name.to_string(),
         McpServerConfig {
             transport,
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,

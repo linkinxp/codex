@@ -924,7 +924,13 @@ fn filter_mcp_servers_by_requirements(
             .get(name)
             .is_some_and(|requirement| mcp_server_matches_requirement(requirement, server));
         if allowed {
-            server.disabled_reason = None;
+            if matches!(
+                server.disabled_reason,
+                Some(McpServerDisabledReason::Requirements { .. })
+            ) {
+                server.enabled = true;
+                server.disabled_reason = None;
+            }
         } else {
             server.enabled = false;
             server.disabled_reason = Some(McpServerDisabledReason::Requirements {

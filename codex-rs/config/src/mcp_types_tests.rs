@@ -2,6 +2,7 @@ use super::*;
 use pretty_assertions::assert_eq;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 #[test]
 fn deserialize_stdio_command_server_config() {
@@ -131,6 +132,48 @@ fn deserialize_disabled_server_config() {
 
     assert!(!cfg.enabled);
     assert!(!cfg.required);
+}
+
+#[test]
+fn deserialize_server_config_with_activation_local_subnets() {
+    let cfg: McpServerConfig = toml::from_str(
+        r#"
+            command = "echo"
+
+            [activation]
+            local_subnets = ["10.1.2.3/16"]
+        "#,
+    )
+    .expect("should deserialize activation config");
+
+    assert_eq!(
+        cfg.activation,
+        Some(McpServerActivationConfig {
+            local_subnets: vec![IpCidr::from_str("10.1.0.0/16").expect("valid CIDR")],
+            require_resolvable_host: false,
+        })
+    );
+}
+
+#[test]
+fn deserialize_server_config_with_activation_require_resolvable_host() {
+    let cfg: McpServerConfig = toml::from_str(
+        r#"
+            url = "https://clearpass.example/mcp"
+
+            [activation]
+            require_resolvable_host = true
+        "#,
+    )
+    .expect("should deserialize activation config");
+
+    assert_eq!(
+        cfg.activation,
+        Some(McpServerActivationConfig {
+            local_subnets: Vec::new(),
+            require_resolvable_host: true,
+        })
+    );
 }
 
 #[test]
@@ -329,6 +372,7 @@ fn deserialize_ignores_unknown_server_fields() {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,

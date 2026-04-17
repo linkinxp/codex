@@ -232,6 +232,7 @@ async fn run_code_mode_turn_with_rmcp_config(
                     env_vars: Vec::new(),
                     cwd: None,
                 },
+                activation: None,
                 experimental_environment: None,
                 enabled: true,
                 required: false,

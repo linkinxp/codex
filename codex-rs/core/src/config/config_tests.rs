@@ -83,6 +83,7 @@ fn stdio_mcp(command: &str) -> McpServerConfig {
             env_vars: Vec::new(),
             cwd: None,
         },
+        activation: None,
         experimental_environment: None,
         enabled: true,
         required: false,
@@ -107,6 +108,7 @@ fn http_mcp(url: &str) -> McpServerConfig {
             http_headers: None,
             env_http_headers: None,
         },
+        activation: None,
         experimental_environment: None,
         enabled: true,
         required: false,
@@ -1493,6 +1495,43 @@ fn filter_mcp_servers_by_allowlist_blocks_all_when_empty() {
     );
 }
 
+#[test]
+fn filter_mcp_servers_by_allowlist_preserves_activation_disabled_servers() {
+    let mut server = stdio_mcp("cmd-a");
+    server.enabled = false;
+    server.disabled_reason = Some(McpServerDisabledReason::Activation {
+        reason: "no local interface matched any configured subnet: 10.1.0.0/16".to_string(),
+    });
+    let mut servers = HashMap::from([("server-a".to_string(), server)]);
+
+    let source = RequirementSource::LegacyManagedConfigTomlFromMdm;
+    let requirements = Sourced::new(
+        BTreeMap::from([(
+            "server-a".to_string(),
+            McpServerRequirement {
+                identity: McpServerIdentity::Command {
+                    command: "cmd-a".to_string(),
+                },
+            },
+        )]),
+        source,
+    );
+    filter_mcp_servers_by_requirements(&mut servers, Some(&requirements));
+
+    assert_eq!(
+        servers
+            .get("server-a")
+            .map(|server| (server.enabled, server.disabled_reason.clone())),
+        Some((
+            false,
+            Some(McpServerDisabledReason::Activation {
+                reason: "no local interface matched any configured subnet: 10.1.0.0/16"
+                    .to_string(),
+            }),
+        ))
+    );
+}
+
 #[tokio::test]
 async fn add_dir_override_extends_workspace_writable_roots() -> std::io::Result<()> {
     let temp_dir = TempDir::new()?;
@@ -2125,6 +2164,7 @@ async fn replace_mcp_servers_round_trips_entries() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: Some("remote".to_string()),
             enabled: true,
             required: false,
@@ -2381,6 +2421,7 @@ async fn replace_mcp_servers_serializes_env_sorted() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2457,6 +2498,7 @@ async fn replace_mcp_servers_serializes_env_vars() -> anyhow::Result<()> {
                 env_vars: vec!["ALPHA".to_string(), "BETA".to_string()],
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2513,6 +2555,7 @@ async fn replace_mcp_servers_serializes_cwd() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: Some(cwd_path.clone()),
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2567,6 +2610,7 @@ async fn replace_mcp_servers_streamable_http_serializes_bearer_token() -> anyhow
                 http_headers: None,
                 env_http_headers: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2637,6 +2681,7 @@ async fn replace_mcp_servers_streamable_http_serializes_custom_headers() -> anyh
                     "DOCS_AUTH".to_string(),
                 )])),
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2719,6 +2764,7 @@ async fn replace_mcp_servers_streamable_http_removes_optional_sections() -> anyh
                     "DOCS_AUTH".to_string(),
                 )])),
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2754,6 +2800,7 @@ async fn replace_mcp_servers_streamable_http_removes_optional_sections() -> anyh
                 http_headers: None,
                 env_http_headers: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -2824,6 +2871,7 @@ async fn replace_mcp_servers_streamable_http_isolates_headers_between_servers() 
                         "DOCS_AUTH".to_string(),
                     )])),
                 },
+                activation: None,
                 experimental_environment: None,
                 enabled: true,
                 required: false,
@@ -2849,6 +2897,7 @@ async fn replace_mcp_servers_streamable_http_isolates_headers_between_servers() 
                     env_vars: Vec::new(),
                     cwd: None,
                 },
+                activation: None,
                 experimental_environment: None,
                 enabled: true,
                 required: false,
@@ -2937,6 +2986,7 @@ async fn replace_mcp_servers_serializes_disabled_flag() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: false,
             required: false,
@@ -2987,6 +3037,7 @@ async fn replace_mcp_servers_serializes_required_flag() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: true,
@@ -3037,6 +3088,7 @@ async fn replace_mcp_servers_serializes_tool_filters() -> anyhow::Result<()> {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -3091,6 +3143,7 @@ async fn replace_mcp_servers_streamable_http_serializes_oauth_resource() -> anyh
                 http_headers: None,
                 env_http_headers: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,

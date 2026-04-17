@@ -1,4 +1,5 @@
 pub(crate) mod auth;
+mod activation;
 mod skill_dependencies;
 pub use auth::McpAuthStatusEntry;
 pub use auth::McpOAuthLoginConfig;
@@ -36,6 +37,7 @@ use serde_json::Value;
 
 use crate::mcp_connection_manager::McpConnectionManager;
 use crate::mcp_connection_manager::codex_apps_tools_cache_key;
+use activation::apply_runtime_activation;
 pub type McpManager = McpConnectionManager;
 
 const MCP_TOOL_NAME_PREFIX: &str = "mcp";
@@ -269,6 +271,7 @@ fn codex_apps_mcp_server_config(config: &McpConfig, auth: Option<&CodexAuth>) ->
             http_headers,
             env_http_headers: None,
         },
+        activation: None,
         experimental_environment: None,
         enabled: true,
         required: false,
@@ -302,7 +305,9 @@ pub fn with_codex_apps_mcp(
 }
 
 pub fn configured_mcp_servers(config: &McpConfig) -> HashMap<String, McpServerConfig> {
-    config.configured_mcp_servers.clone()
+    let mut servers = config.configured_mcp_servers.clone();
+    apply_runtime_activation(&mut servers);
+    servers
 }
 
 pub fn effective_mcp_servers(

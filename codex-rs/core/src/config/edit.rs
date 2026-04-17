@@ -219,6 +219,22 @@ mod document_helpers {
             }
         }
 
+        if let Some(activation) = &config.activation
+            && !activation.is_empty()
+        {
+            if !activation.local_subnets.is_empty() {
+                let local_subnets = activation
+                    .local_subnets
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .into_iter();
+                entry["activation"]["local_subnets"] = array_from_iter(local_subnets);
+            }
+            if activation.require_resolvable_host {
+                entry["activation"]["require_resolvable_host"] = value(true);
+            }
+        }
         if !config.enabled {
             entry["enabled"] = value(false);
         }
