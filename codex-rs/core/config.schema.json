@@ -776,6 +776,9 @@
         }
       ]
     },
+    "IpCidr": {
+      "type": "string"
+    },
     "MarketplaceConfig": {
       "additionalProperties": false,
       "properties": {
@@ -825,6 +828,23 @@
         "local"
       ],
       "type": "string"
+    },
+    "McpServerActivationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "local_subnets": {
+          "description": "Enable this server only when a local interface IP matches one of these CIDRs.",
+          "items": {
+            "$ref": "#/definitions/IpCidr"
+          },
+          "type": "array"
+        },
+        "require_resolvable_host": {
+          "description": "Enable this server only when the configured streamable HTTP host resolves locally.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
     },
     "McpServerToolConfig": {
       "additionalProperties": false,
@@ -1443,6 +1463,14 @@
       "additionalProperties": false,
       "description": "Raw MCP config shape used for deserialization and JSON Schema generation.\n\nKeep `TryFrom<RawMcpServerConfig> for McpServerConfig` exhaustively destructuring this struct so new TOML fields cannot be added here without updating the validation/mapping logic that produces [`McpServerConfig`].",
       "properties": {
+        "activation": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/McpServerActivationConfig"
+            }
+          ],
+          "default": null
+        },
         "args": {
           "default": null,
           "items": {

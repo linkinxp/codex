@@ -1,6 +1,8 @@
 use std::path::Path;
 
 use anyhow::Result;
+use codex_config::IpCidr;
+use codex_config::types::McpServerActivationConfig;
 use codex_config::types::McpServerTransportConfig;
 use codex_core::config::edit::ConfigEditsBuilder;
 use codex_core::config::load_global_mcp_servers;
@@ -9,6 +11,7 @@ use predicates::str::contains;
 use pretty_assertions::assert_eq;
 use serde_json::Value as JsonValue;
 use serde_json::json;
+use std::str::FromStr;
 use tempfile::TempDir;
 
 fn codex_command(codex_home: &Path) -> Result<assert_cmd::Command> {
@@ -161,6 +164,80 @@ async fn get_disabled_server_shows_single_line() -> Result<()> {
     assert!(get_output.status.success());
     let stdout = String::from_utf8(get_output.stdout)?;
     assert_eq!(stdout.trim_end(), "docs (disabled)");
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn activation_disabled_servers_stay_visible_in_list_and_get_and_block_login() -> Result<()> {
+    let codex_home = TempDir::new()?;
+
+    let mut add = codex_command(codex_home.path())?;
+    add.args([
+        "mcp",
+        "add",
+        "clearpass",
+        "--url",
+        "https://clearpass.example/mcp",
+    ])
+    .assert()
+    .success();
+
+    let mut servers = load_global_mcp_servers(codex_home.path()).await?;
+    let clearpass = servers
+        .get_mut("clearpass")
+        .expect("clearpass server should exist after add");
+    clearpass.activation = Some(McpServerActivationConfig {
+        local_subnets: vec![IpCidr::from_str("203.0.113.0/24").expect("valid CIDR")],
+        require_resolvable_host: false,
+    });
+    ConfigEditsBuilder::new(codex_home.path())
+        .replace_mcp_servers(&servers)
+        .apply_blocking()?;
+
+    let mut list_cmd = codex_command(codex_home.path())?;
+    let list_output = list_cmd.args(["mcp", "list", "--json"]).output()?;
+    assert!(list_output.status.success());
+    let stdout = String::from_utf8(list_output.stdout)?;
+    let parsed: JsonValue = serde_json::from_str(&stdout)?;
+    assert_eq!(
+        parsed,
+        json!([
+          {
+            "name": "clearpass",
+            "enabled": false,
+            "disabled_reason": "activation (no local interface matched any configured subnet: 203.0.113.0/24)",
+            "transport": {
+              "type": "streamable_http",
+              "url": "https://clearpass.example/mcp",
+              "bearer_token_env_var": null,
+              "http_headers": null,
+              "env_http_headers": null
+            },
+            "startup_timeout_sec": null,
+            "tool_timeout_sec": null,
+            "auth_status": "unsupported"
+          }
+        ])
+    );
+
+    let mut get_cmd = codex_command(codex_home.path())?;
+    let get_output = get_cmd.args(["mcp", "get", "clearpass"]).output()?;
+    assert!(get_output.status.success());
+    let stdout = String::from_utf8(get_output.stdout)?;
+    assert_eq!(
+        stdout.trim_end(),
+        "clearpass (disabled: activation (no local interface matched any configured subnet: 203.0.113.0/24))"
+    );
+
+    let mut login_cmd = codex_command(codex_home.path())?;
+    login_cmd
+        .args(["mcp", "login", "clearpass"])
+        .assert()
+        .failure()
+        .stderr(contains(
+            "MCP server 'clearpass' is disabled: activation (no local interface matched any configured subnet: 203.0.113.0/24)",
+        ));
 
     Ok(())
 }

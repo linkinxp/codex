@@ -1,11 +1,14 @@
 use super::*;
+use codex_config::IpCidr;
 use codex_config::types::AppToolApproval;
+use codex_config::types::McpServerActivationConfig;
 use codex_config::types::McpServerToolConfig;
 use codex_config::types::McpServerTransportConfig;
 use codex_protocol::openai_models::ReasoningEffort;
 use pretty_assertions::assert_eq;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
+use std::str::FromStr;
 use tempfile::tempdir;
 use toml::Value as TomlValue;
 
@@ -575,6 +578,7 @@ fn blocking_replace_mcp_servers_round_trips() {
                 env_vars: vec!["FOO".to_string()],
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -604,6 +608,7 @@ fn blocking_replace_mcp_servers_round_trips() {
                 ),
                 env_http_headers: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: false,
             required: false,
@@ -670,6 +675,7 @@ fn blocking_replace_mcp_servers_serializes_tool_approval_overrides() {
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -711,6 +717,111 @@ approval_mode = \"approve\"
 }
 
 #[test]
+fn blocking_replace_mcp_servers_serializes_activation_local_subnets() {
+    let tmp = tempdir().expect("tmpdir");
+    let codex_home = tmp.path();
+
+    let mut servers = BTreeMap::new();
+    servers.insert(
+        "clearpass".to_string(),
+        McpServerConfig {
+            transport: McpServerTransportConfig::StreamableHttp {
+                url: "https://clearpass.example/mcp".to_string(),
+                bearer_token_env_var: None,
+                http_headers: None,
+                env_http_headers: None,
+            },
+            activation: Some(McpServerActivationConfig {
+                local_subnets: vec![
+                    IpCidr::from_str("10.1.2.3/16").expect("valid IPv4 CIDR"),
+                    IpCidr::from_str("fd00::1234/8").expect("valid IPv6 CIDR"),
+                ],
+                require_resolvable_host: false,
+            }),
+            experimental_environment: None,
+            enabled: true,
+            required: false,
+            supports_parallel_tool_calls: false,
+            disabled_reason: None,
+            startup_timeout_sec: None,
+            tool_timeout_sec: None,
+            default_tools_approval_mode: None,
+            enabled_tools: None,
+            disabled_tools: None,
+            scopes: None,
+            oauth_resource: None,
+            tools: HashMap::new(),
+        },
+    );
+
+    apply_blocking(
+        codex_home,
+        /*profile*/ None,
+        &[ConfigEdit::ReplaceMcpServers(servers)],
+    )
+    .expect("persist");
+
+    let raw = std::fs::read_to_string(codex_home.join(CONFIG_TOML_FILE)).expect("read config");
+    let expected = "\
+[mcp_servers.clearpass]
+url = \"https://clearpass.example/mcp\"
+activation = { local_subnets = [\"10.1.0.0/16\", \"fd00::/8\"] }
+";
+    assert_eq!(raw, expected);
+}
+
+#[test]
+fn blocking_replace_mcp_servers_serializes_activation_require_resolvable_host() {
+    let tmp = tempdir().expect("tmpdir");
+    let codex_home = tmp.path();
+
+    let mut servers = BTreeMap::new();
+    servers.insert(
+        "clearpass".to_string(),
+        McpServerConfig {
+            transport: McpServerTransportConfig::StreamableHttp {
+                url: "https://clearpass.example/mcp".to_string(),
+                bearer_token_env_var: None,
+                http_headers: None,
+                env_http_headers: None,
+            },
+            activation: Some(McpServerActivationConfig {
+                local_subnets: Vec::new(),
+                require_resolvable_host: true,
+            }),
+            experimental_environment: None,
+            enabled: true,
+            required: false,
+            supports_parallel_tool_calls: false,
+            disabled_reason: None,
+            startup_timeout_sec: None,
+            tool_timeout_sec: None,
+            default_tools_approval_mode: None,
+            enabled_tools: None,
+            disabled_tools: None,
+            scopes: None,
+            oauth_resource: None,
+            tools: HashMap::new(),
+        },
+    );
+
+    apply_blocking(
+        codex_home,
+        /*profile*/ None,
+        &[ConfigEdit::ReplaceMcpServers(servers)],
+    )
+    .expect("persist");
+
+    let raw = std::fs::read_to_string(codex_home.join(CONFIG_TOML_FILE)).expect("read config");
+    let expected = "\
+[mcp_servers.clearpass]
+url = \"https://clearpass.example/mcp\"
+activation = { require_resolvable_host = true }
+";
+    assert_eq!(raw, expected);
+}
+
+#[test]
 fn blocking_replace_mcp_servers_preserves_inline_comments() {
     let tmp = tempdir().expect("tmpdir");
     let codex_home = tmp.path();
@@ -734,6 +845,7 @@ foo = { command = "cmd" }
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -788,6 +900,7 @@ foo = { command = "cmd" } # keep me
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: false,
             required: false,
@@ -841,6 +954,7 @@ foo = { command = "cmd", args = ["--flag"] } # keep me
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: true,
             required: false,
@@ -895,6 +1009,7 @@ foo = { command = "cmd" }
                 env_vars: Vec::new(),
                 cwd: None,
             },
+            activation: None,
             experimental_environment: None,
             enabled: false,
             required: false,

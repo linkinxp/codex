@@ -11,6 +11,7 @@ use serde::Deserializer;
 use serde::Serialize;
 use serde::de::Error as SerdeError;
 
+use crate::IpCidr;
 use crate::RequirementSource;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, JsonSchema)]
@@ -34,6 +35,8 @@ pub enum McpServerDisabledReason {
     Unknown,
     /// The server was disabled by config requirements from the given source.
     Requirements { source: RequirementSource },
+    /// The server was disabled because its runtime activation conditions did not match.
+    Activation { reason: String },
 }
 
 impl fmt::Display for McpServerDisabledReason {
@@ -43,7 +46,26 @@ impl fmt::Display for McpServerDisabledReason {
             McpServerDisabledReason::Requirements { source } => {
                 write!(f, "requirements ({source})")
             }
+            McpServerDisabledReason::Activation { reason } => write!(f, "activation ({reason})"),
         }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct McpServerActivationConfig {
+    /// Enable this server only when a local interface IP matches one of these CIDRs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_subnets: Vec<IpCidr>,
+
+    /// Enable this server only when the configured streamable HTTP host resolves locally.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub require_resolvable_host: bool,
+}
+
+impl McpServerActivationConfig {
+    pub fn is_empty(&self) -> bool {
+        self.local_subnets.is_empty() && !self.require_resolvable_host
     }
 }
 
@@ -60,6 +82,10 @@ pub struct McpServerToolConfig {
 pub struct McpServerConfig {
     #[serde(flatten)]
     pub transport: McpServerTransportConfig,
+
+    /// Optional runtime activation conditions that must match before Codex loads this server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation: Option<McpServerActivationConfig>,
 
     /// Experimental environment selector for where Codex should start this MCP server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,6 +173,8 @@ pub struct RawMcpServerConfig {
 
     // shared
     #[serde(default)]
+    pub activation: Option<McpServerActivationConfig>,
+    #[serde(default)]
     pub experimental_environment: Option<String>,
     #[serde(default)]
     pub startup_timeout_sec: Option<f64>,
@@ -193,6 +221,7 @@ impl TryFrom<RawMcpServerConfig> for McpServerConfig {
             url,
             bearer_token,
             bearer_token_env_var,
+            activation,
             experimental_environment,
             startup_timeout_sec,
             startup_timeout_ms,
@@ -260,6 +289,7 @@ impl TryFrom<RawMcpServerConfig> for McpServerConfig {
 
         Ok(Self {
             transport,
+            activation: activation.filter(|activation| !activation.is_empty()),
             experimental_environment,
             startup_timeout_sec,
             tool_timeout_sec,

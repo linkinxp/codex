@@ -26,6 +26,34 @@ Only enable parallel calls for MCP servers whose tools are safe to run at the
 same time. If tools read and write shared state, files, databases, or external
 resources, review those read/write race conditions before enabling this setting.
 
+To load an MCP server only when the local machine has an IP address in a
+specific subnet, set `activation.local_subnets` on that server:
+
+```toml
+[mcp_servers.clearpass]
+url = "https://clearpass.example/mcp"
+activation = { local_subnets = ["10.1.0.0/16", "fd00::/8"] }
+```
+
+Codex evaluates these CIDR ranges against the machine's current local interface
+addresses. If none of the configured subnets match, the server stays configured
+but is not loaded. This is useful for VPN-gated MCP servers that are only
+reachable when the VPN assigns an address in a known subnet.
+
+To load a streamable HTTP MCP server only when its configured host resolves
+locally, set `activation.require_resolvable_host = true`:
+
+```toml
+[mcp_servers.clearpass]
+url = "https://clearpass.example/mcp"
+activation = { require_resolvable_host = true }
+```
+
+Codex resolves the host from the configured URL and leaves the server
+configured but unloaded when that hostname is not resolvable. This is useful
+when VPN access depends on split DNS. This check only verifies hostname
+resolution, not whether the MCP endpoint is reachable or healthy.
+
 ## MCP tool approvals
 
 Codex stores approval defaults and per-tool overrides for custom MCP servers
